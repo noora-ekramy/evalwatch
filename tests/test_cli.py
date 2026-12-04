@@ -51,3 +51,57 @@ def test_validate_reports_failures_and_exits_1(
     assert "ok   " in captured.out
     assert "FAIL " in captured.err
     assert "'id' is required" in captured.err
+
+
+def test_run_with_callable_target(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "run.json"
+    code = main(
+        [
+            "run",
+            str(EXAMPLES / "support_faq.yaml"),
+            "--target",
+            "examples.support_bot:answer",
+            "--pricing",
+            str(EXAMPLES.parent / "prices.example.yaml"),
+            "--tag",
+            "returns",
+            "--out",
+            str(out),
+        ]
+    )
+    assert code == 0
+    stdout = capsys.readouterr().out
+    assert "cases 2, errors 0" in stdout
+    assert "cost $" in stdout
+    assert out.exists()
+
+
+def test_run_exits_1_when_cases_fail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(
+        [
+            "run",
+            str(EXAMPLES / "order_agent.jsonl"),
+            "--target",
+            "examples.support_bot:answer",  # expects a string, gets a mapping -> errors
+            "--out",
+            str(tmp_path / "run.json"),
+        ]
+    )
+    assert code == 1
+    assert "error  track-order:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--target", "nope"], "expected 'module:function'"),
+        (["--url", "http://x", "--header", "no-colon"], "--header must look like"),
+        (["--target", "examples.support_bot:answer", "--tag", "zzz"], "no cases have all tags"),
+        (["--target", "examples.support_bot:answer", "--concurrency", "0"], "at least 1"),
+    ],
+)
+def test_run_usage_errors_exit_2(
+    extra: list[str], message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run", str(EXAMPLES / "support_faq.yaml"), *extra]) == 2
+    assert message in capsys.readouterr().err

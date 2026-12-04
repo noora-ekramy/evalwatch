@@ -45,5 +45,6 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "."]
 addopts = "-ra -m 'not live'"
 markers = ["live: calls a real model provider; skipped by default"]

@@ -1,0 +1,5 @@
+# USD per 1M tokens. These model names and prices are placeholders for the example app.
+# Copy this file and put in your provider's current prices: evalwatch ships no built-in
+# prices because a stale one would make every cost number silently wrong.
+example-small: {input: 0.20, output: 0.80}
+example-large: {input: 3.00, output: 15.00}
