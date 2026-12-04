@@ -102,7 +102,9 @@ In Python:
 ```python
 from evalwatch import CallableTarget, load_dataset, load_pricing, run
 
-result = run(load_dataset("golden.yaml"), CallableTarget(answer), pricing=load_pricing("prices.yaml"))
+result = run(
+    load_dataset("golden.yaml"), CallableTarget(answer), pricing=load_pricing("prices.yaml")
+)
 print(result.summary().format())
 result.save("runs/baseline.json")
 ```
