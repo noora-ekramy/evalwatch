@@ -1,0 +1,3 @@
+{"id": "track-order", "input": {"message": "Where is order 10432?", "user_id": "u-17"}, "expected": {"tool": "get_order_status", "args": {"order_id": "10432"}}, "tags": ["tool-call", "orders"]}
+{"id": "cancel-order", "input": {"message": "Cancel my order 10433 please", "user_id": "u-17"}, "expected": {"tool": "cancel_order", "args": {"order_id": "10433"}}, "tags": ["tool-call", "orders", "write"]}
+{"id": "no-tool-greeting", "input": {"message": "Hi there!", "user_id": "u-17"}, "expected": {"tool": null}, "tags": ["no-tool"]}

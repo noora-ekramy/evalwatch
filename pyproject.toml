@@ -7,7 +7,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Nora Ekramy" }]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pyyaml>=6",
+]
 keywords = ["llm", "evaluation", "rag", "agents", "llmops", "monitoring"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
@@ -24,7 +26,11 @@ Repository = "https://github.com/noora-ekramy/evalwatch"
 evalwatch = "evalwatch.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "types-pyyaml>=6.0.12.20261122",
+]
 
 [build-system]
 requires = ["hatchling"]

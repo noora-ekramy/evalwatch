@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -27,3 +28,26 @@ def test_module_entry_point_runs() -> None:
         check=True,
     )
     assert result.stdout.startswith("evalwatch ")
+
+
+EXAMPLES = Path(__file__).parent.parent / "examples" / "datasets"
+
+
+def test_validate_ok(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["validate", str(EXAMPLES / "support_faq.yaml")]) == 0
+    out = capsys.readouterr().out
+    assert "5 cases" in out
+    assert "returns (2)" in out
+
+
+def test_validate_reports_failures_and_exits_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"input": "x"}\n', encoding="utf-8")
+    good = EXAMPLES / "order_agent.jsonl"
+    assert main(["validate", str(good), str(bad)]) == 1
+    captured = capsys.readouterr()
+    assert "ok   " in captured.out
+    assert "FAIL " in captured.err
+    assert "'id' is required" in captured.err
