@@ -11,7 +11,8 @@ from pathlib import Path
 from evalwatch import __version__
 from evalwatch.dataset import DatasetError, load_dataset
 from evalwatch.pricing import PricingError, PricingTable, load_pricing
-from evalwatch.runner import run
+from evalwatch.runner import load_run, run
+from evalwatch.scorers import parse_scorer, score
 from evalwatch.target import CallableTarget, HttpTarget, Target, TargetError, load_callable
 
 
@@ -59,6 +60,31 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument(
         "--out", metavar="FILE", help="where to save results (default runs/<dataset>-<time>.json)"
     )
+
+    score_cmd = commands.add_parser(
+        "score",
+        help="score a saved run with deterministic checks (exact, regex, JSON, retrieval)",
+        description=(
+            "Score a run saved by `evalwatch run` against its test set, print pass rates and "
+            "the cases that failed, and save the scores as JSON."
+        ),
+    )
+    score_cmd.add_argument("run_file", metavar="RUN", help="run file from `evalwatch run`")
+    score_cmd.add_argument("dataset", metavar="DATASET", help="the test set the run used")
+    score_cmd.add_argument(
+        "-s",
+        "--scorer",
+        action="append",
+        required=True,
+        metavar="SPEC",
+        help=(
+            "exact, contains, contains-any, regex:PATTERN, json, json-schema:FILE, "
+            "recall@K, mrr, mrr@K (repeatable)"
+        ),
+    )
+    score_cmd.add_argument(
+        "--out", metavar="FILE", help="where to save scores (default <RUN>.scores.json)"
+    )
     return parser
 
 
@@ -69,6 +95,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate(args.paths)
     if args.command == "run":
         return _run(args)
+    if args.command == "score":
+        return _score(args)
     parser.print_help()
     return 0
 
@@ -115,6 +143,30 @@ def _run(args: argparse.Namespace) -> int:
     print(result.summary().format())
     print(f"saved  {saved}")
     return 1 if result.summary().errors else 0
+
+
+def _score(args: argparse.Namespace) -> int:
+    try:
+        run_result = load_run(args.run_file)
+        dataset = load_dataset(args.dataset)
+        scorers = [parse_scorer(spec) for spec in args.scorer]
+        report = score(run_result, dataset, scorers)
+    except (DatasetError, ValueError, ImportError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if not report.cases:
+        print("error: no case in the run has an id from this test set", file=sys.stderr)
+        return 2
+
+    for case_id, s in report.failures():
+        print(f"fail   {s.scorer}  {case_id}: {s.reason}")
+    if report.unmatched:
+        print(f"note   {len(report.unmatched)} cases in the run are not in the test set")
+    print(report.format())
+    run_path = Path(args.run_file)
+    out = args.out or run_path.with_name(f"{run_path.stem}.scores.json")
+    print(f"saved  {report.save(out)}")
+    return 0
 
 
 def _make_target(args: argparse.Namespace) -> Target:

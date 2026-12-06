@@ -13,8 +13,8 @@ You changed a prompt, swapped a model, or re-chunked your documents. Did answers
 | Project setup, CLI, tests, CI | Done |
 | Golden test-set format and `evalwatch validate` | Done |
 | Runner with per-request latency, tokens and cost (`evalwatch run`) | Done |
-| Deterministic scorers (exact, regex, JSON schema, retrieval recall@k) | Next |
-| LLM-as-judge scoring | Planned |
+| Deterministic scorers: exact, contains, regex, JSON / JSON Schema, recall@k, MRR (`evalwatch score`) | Done |
+| LLM-as-judge scoring | Next |
 | Groundedness / hallucination checks | Planned |
 | Regression gate for CI | Planned |
 | Reports and production monitoring | Planned |
@@ -107,6 +107,50 @@ result = run(
 )
 print(result.summary().format())
 result.save("runs/baseline.json")
+```
+
+## Scoring a run
+
+`evalwatch score` checks a saved run against its test set. These scorers need no model call, so they are free and give the same answer every time:
+
+| Scorer | Passes when |
+|---|---|
+| `exact` | output equals `expected` (case and whitespace ignored); a mapping `expected` is compared as JSON, for tool calls |
+| `contains`, `contains-any` | output contains the `expected` string(s): all of them, or any |
+| `regex:PATTERN` | output matches the pattern |
+| `json`, `json-schema:FILE` | output is valid JSON, and matches the schema if given |
+| `recall@K` | every `relevant_ids` document is in the first K `retrieved_ids` |
+| `mrr`, `mrr@K` | the first retrieved document is relevant (mean is the mean reciprocal rank) |
+
+Each failing case is listed with the reason, then a table per scorer. Cases a scorer can't judge, such as a case with no `relevant_ids` for `recall@K`, are counted as skipped, not passed. On the example run from above:
+
+```text
+$ evalwatch score runs/baseline.json examples/datasets/support_faq.yaml \
+    -s recall@1 -s mrr -s "regex:\d+ (business )?days"
+fail   recall@1  return-opened-electronics: found 1/2 in top 1; missing policy-returns
+fail   regex:\d+ (business )?days  out-of-scope-medical: no match in 'Sorry, I can only help with orders, returns and shipping.'
+scorer                      scored  skipped  pass rate   mean
+recall@1                         4        1        75%   0.88
+mrr                              4        1       100%   1.00
+regex:\d+ (business )?days       5        0        80%   0.80
+saved  runs/baseline.scores.json
+```
+
+Scores are saved as JSON next to the run. Free-text answers like "Yes, within 14 days, if all accessories are included." need a judge rather than string matching; that's the next step. `json-schema` needs `pip install 'evalwatch[jsonschema]'`.
+
+In Python, scorers take parameters the CLI doesn't expose, such as a pass threshold:
+
+```python
+from evalwatch import Contains, RecallAtK, ReciprocalRank, load_dataset, load_run, score
+
+report = score(
+    load_run("runs/baseline.json"),
+    load_dataset("golden.yaml"),
+    [Contains(threshold=0.5), RecallAtK(5), ReciprocalRank()],
+)
+print(report.format())
+for case_id, s in report.failures():
+    print(case_id, s.scorer, s.reason)
 ```
 
 ## Development
