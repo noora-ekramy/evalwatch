@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from pathlib import Path
-
+import jison
 import pytest
 
 from evalwatch import __version__
@@ -51,7 +51,21 @@ def test_validate_reports_failures_and_exits_1(
     assert "ok   " in captured.out
     assert "FAIL " in captured.err
     assert "'id' is required" in captured.err
-
+def test_validate_json_reports_failures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"input": "x"}\n', encoding="utf-8")
+    good = EXAMPLES / "order_agent.jsonl"
+    assert main(["validate", "--json", str(good), str(bad)]) == 1
+    captured = capsys.readouterr()
+    records = json.loads(captured.out)
+    assert isinstance(records, list)
+    assert len(records) == 1
+    assert records[0]["file"].endswith("bad.jsonl")
+    assert records[0]["line"] == 1
+    assert records[0]["case_id"] is None
+    assert "'id' is required" in records[0]["message"]
 
 def test_run_with_callable_target(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "run.json"

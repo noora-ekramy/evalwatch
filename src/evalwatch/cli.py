@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Check that test-set files are well formed. Exits 1 if any file has problems.",
     )
     validate.add_argument("paths", nargs="+", metavar="FILE", help=".jsonl, .json, .yaml or .yml")
-
+validate.add_argument("--json", action="store_true", help="Print problems as a JSON list.")
     run_cmd = commands.add_parser(
         "run",
         help="run a test set against your app and record outputs, latency, tokens and cost",
@@ -220,7 +220,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "validate":
-        return _validate(args.paths)
+        return _validate(args.paths, as_json=args.json)
     if args.command == "run":
         return _run(args)
     if args.command == "score":
@@ -237,18 +237,48 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _validate(paths: Sequence[str]) -> int:
+ddef _validate(paths: Sequence[str], as_json: bool = False) -> int:
+    import re
+
     failed = 0
+    records: list[dict[str, object]] = []
+
     for path in paths:
         try:
             dataset = load_dataset(path)
         except DatasetError as exc:
             failed += 1
-            print(f"FAIL {exc}", file=sys.stderr)
+            if as_json:
+                for problem in exc.problems:
+                    line = None
+                    case_id = None
+
+                    m_line = re.match(r"^line\s+(\d+)", problem)
+                    if m_line:
+                        line = int(m_line.group(1))
+
+                    m_case = re.search(r"\(id=('?[^')]+'?)\)", problem)
+                    if m_case:
+                        case_id = m_case.group(1).strip("'")
+
+                    records.append({
+                        "file": str(exc.source),
+                        "line": line,
+                        "case_id": case_id,
+                        "message": problem,
+                    })
+            else:
+                print(f"FAIL {exc}", file=sys.stderr)
             continue
-        tags = ", ".join(f"{t} ({n})" for t, n in sorted(dataset.tag_counts().items()))
-        summary = f"ok   {path}: {len(dataset)} cases"
-        print(f"{summary}; tags: {tags}" if tags else summary)
+
+        if not as_json:
+            tags = ", ".join(f"{t} ({n})" for t, n in sorted(dataset.tag_counts().items()))
+            summary = f"ok   {path}: {len(dataset)} cases"
+            print(f"{summary}; tags: {tags}" if tags else summary)
+
+    if as_json:
+        print(json.dumps(records, indent=2))
+
     return 1 if failed else 0
 
 

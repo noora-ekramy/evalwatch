@@ -101,7 +101,12 @@ FAIL golden.jsonl: 3 problems
   - line 2: 'id' is required and must be a non-empty string
   - line 3: duplicate id 'a' (first used at line 1)
 ```
+Use `--json` to print the same problems as a JSON list for editors and CI:
 
+```bash
+$ evalwatch validate golden.jsonl --json
+[{"file": "golden.jsonl", "line": 1, "case_id": "a", "message": "unknown field 'expcted' (did you mean 'expected')?"}]
+```
 In Python:
 
 ```python
