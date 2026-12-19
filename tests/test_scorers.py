@@ -8,6 +8,7 @@ from evalwatch import (
     Contains,
     ExactMatch,
     JsonValid,
+    PrecisionAtK,
     RecallAtK,
     ReciprocalRank,
     Regex,
@@ -77,7 +78,14 @@ def test_exact_skips_case_without_expected() -> None:
 
 
 def test_errored_case_fails_every_scorer() -> None:
-    for scorer in (ExactMatch(), Contains(), Regex("x"), JsonValid(), RecallAtK(3)):
+    for scorer in (
+        ExactMatch(),
+        Contains(),
+        Regex("x"),
+        JsonValid(),
+        PrecisionAtK(3),
+        RecallAtK(3),
+    ):
         s = scorer(case("x", relevant_ids=("d1",)), ERRORED)
         assert (s.value, s.passed) == (0.0, False)
         assert "TimeoutError" in s.reason
@@ -192,6 +200,28 @@ def test_json_schema_rejects_invalid_schema() -> None:
 # --- retrieval ---
 
 
+def test_precision_at_k() -> None:
+    c = case(relevant_ids=("a", "b"))
+    r = result(retrieved=("x", "a", "b"))
+    s = PrecisionAtK(2)(c, r)
+    assert s.value == 0.5
+    assert s.passed is False
+    assert PrecisionAtK(2, threshold=0.5)(c, r).passed
+    assert PrecisionAtK(3)(c, r).value == pytest.approx(2 / 3)
+
+
+def test_precision_deduplicates_before_cutoff() -> None:
+    c = case(relevant_ids=("a", "b"))
+    assert PrecisionAtK(2)(c, result(retrieved=("a", "a", "b"))).value == 1.0
+    assert PrecisionAtK(2)(c, result(retrieved=("a", "a"))).value == 0.5
+
+
+def test_precision_without_retrieved_ids() -> None:
+    s = PrecisionAtK(3)(case(relevant_ids=("a",)), result())
+    assert s.value == 0.0
+    assert "no retrieved_ids" in s.reason
+
+
 def test_recall_at_k() -> None:
     c = case(relevant_ids=("a", "b"))
     assert RecallAtK(3)(c, result(retrieved=("x", "a", "b"))).value == 1.0
@@ -213,6 +243,8 @@ def test_recall_without_retrieved_ids_says_so() -> None:
 
 
 def test_retrieval_scorers_skip_cases_without_relevant_ids() -> None:
+    skipped = PrecisionAtK(5)(case(), result(retrieved=("a",)))
+    assert skipped.skipped and skipped.reason == "no relevant_ids"
     assert RecallAtK(5)(case(), result(retrieved=("a",))).skipped
     assert ReciprocalRank()(case(), result(retrieved=("a",))).skipped
 
@@ -228,6 +260,8 @@ def test_reciprocal_rank() -> None:
 
 
 def test_k_must_be_positive() -> None:
+    with pytest.raises(ValueError):
+        PrecisionAtK(0)
     with pytest.raises(ValueError):
         RecallAtK(0)
     with pytest.raises(ValueError):
@@ -311,6 +345,7 @@ def test_report_save(tmp_path: Path) -> None:
         ("regex:^yes", Regex, "regex:^yes"),
         ("regex:a:b", Regex, "regex:a:b"),
         ("json", JsonValid, "json"),
+        ("precision@5", PrecisionAtK, "precision@5"),
         ("recall@5", RecallAtK, "recall@5"),
         ("mrr", ReciprocalRank, "mrr"),
         ("mrr@10", ReciprocalRank, "mrr@10"),
@@ -330,7 +365,9 @@ def test_parse_scorer_schema_file(tmp_path: Path) -> None:
     assert not scorer(case(), result("{}")).passed
 
 
-@pytest.mark.parametrize("spec", ["exactly", "recall@", "recall@x", "bleu"])
+@pytest.mark.parametrize(
+    "spec", ["exactly", "recall@", "recall@x", "precision@", "precision@x", "bleu"]
+)
 def test_parse_scorer_rejects_unknown(spec: str) -> None:
     with pytest.raises(ValueError, match="unknown scorer"):
         parse_scorer(spec)

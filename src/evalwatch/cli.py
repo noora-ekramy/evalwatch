@@ -89,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SPEC",
         help=(
             "exact, contains, contains-any, regex:PATTERN, json, json-schema:FILE, "
-            "recall@K, mrr, mrr@K, lexical-groundedness, judge:RUBRIC_FILE, "
+            "precision@K, recall@K, mrr, mrr@K, lexical-groundedness, judge:RUBRIC_FILE, "
             "groundedness, groundedness:reference (repeatable)"
         ),
     )
