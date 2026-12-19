@@ -12,6 +12,7 @@ call raised an error fails every scorer.
                    ``mode="any"``); partial credit for the fraction found
 ``Regex``          output matches a pattern
 ``JsonValid``      output is valid JSON, and matches a JSON Schema if one is given
+``PrecisionAtK``   share of the first k retrieval slots filled by relevant, distinct ids
 ``RecallAtK``      share of ``relevant_ids`` found in the first k ``retrieved_ids``
 ``ReciprocalRank`` 1 / rank of the first relevant document; its mean over a run is MRR
 =================  ===========================================================================
@@ -269,6 +270,26 @@ class JsonValid(_Base):
 # --- retrieval ------------------------------------------------------------------------------
 
 
+class PrecisionAtK(_Base):
+    """Relevant documents among the first k distinct retrieved ids, divided by k."""
+
+    def __init__(self, k: int, *, threshold: float = 1.0) -> None:
+        super().__init__(threshold=threshold)
+        if k < 1:
+            raise ValueError("k must be at least 1")
+        self.k = k
+        self.name = f"precision@{k}"
+
+    def _score(self, case: TestCase, result: CaseResult) -> tuple[float | None, str]:
+        if not case.relevant_ids:
+            return None, "no relevant_ids"
+        if not result.retrieved_ids:
+            return 0.0, "target returned no retrieved_ids"
+        top = _dedupe(result.retrieved_ids)[: self.k]
+        hits = len(set(case.relevant_ids).intersection(top))
+        return hits / self.k, f"{hits}/{self.k} relevant in top {self.k}"
+
+
 class RecallAtK(_Base):
     """Share of the case's ``relevant_ids`` found in the first ``k`` ``retrieved_ids``."""
 
@@ -482,8 +503,8 @@ def load_scores(path: str | Path) -> ScoreReport:
 
 
 _SPEC_HELP = (
-    "exact, contains, contains-any, regex:PATTERN, json, json-schema:FILE, recall@K, mrr, "
-    "mrr@K, lexical-groundedness"
+    "exact, contains, contains-any, regex:PATTERN, json, json-schema:FILE, precision@K, "
+    "recall@K, mrr, mrr@K, lexical-groundedness"
 )
 
 
@@ -491,7 +512,7 @@ def parse_scorer(spec: str) -> Scorer:
     """Build a scorer from a short spec, as used on the command line.
 
     ``exact``, ``contains``, ``contains-any``, ``regex:PATTERN``, ``json``,
-    ``json-schema:FILE`` (JSON or YAML), ``recall@K``, ``mrr``, ``mrr@K``.
+    ``json-schema:FILE`` (JSON or YAML), ``precision@K``, ``recall@K``, ``mrr``, ``mrr@K``.
     """
     head, sep, arg = spec.partition(":")
     if sep and head == "regex":
@@ -513,8 +534,10 @@ def parse_scorer(spec: str) -> Scorer:
     }
     if spec in simple:
         return simple[spec]()  # type: ignore[no-any-return]
-    if m := re.fullmatch(r"(recall|mrr)@(\d+)", spec):
+    if m := re.fullmatch(r"(precision|recall|mrr)@(\d+)", spec):
         k = int(m.group(2))
+        if m.group(1) == "precision":
+            return PrecisionAtK(k)
         return RecallAtK(k) if m.group(1) == "recall" else ReciprocalRank(k)
     raise ValueError(f"unknown scorer {spec!r}; use one of: {_SPEC_HELP}")
 

@@ -58,7 +58,7 @@ The command and the import are both `evalwatch`.
 |---|---|
 | Golden test-set format and `evalwatch validate` | Done |
 | Runner with per-request latency, tokens and cost (`evalwatch run`) | Done |
-| Deterministic scorers: exact, contains, regex, JSON / JSON Schema, recall@k, MRR (`evalwatch score`) | Done |
+| Deterministic scorers: exact, contains, regex, JSON / JSON Schema, precision@k, recall@k, MRR (`evalwatch score`) | Done |
 | LLM-as-judge scoring with a judge-vs-human agreement check (`evalwatch agreement`) | Done |
 | Claim-level groundedness / hallucination check, plus a free lexical baseline | Done |
 | Regression gate for CI with paired statistics (`evalwatch compare`) and an example GitHub Actions workflow | Done |
@@ -169,6 +169,7 @@ result.save("runs/baseline.json")
 | `contains`, `contains-any` | output contains the `expected` string(s): all of them, or any |
 | `regex:PATTERN` | output matches the pattern |
 | `json`, `json-schema:FILE` | output is valid JSON, and matches the schema if given |
+| `precision@K` | relevant IDs among the first K distinct retrieved IDs, divided by K. Missing slots count as misses. |
 | `recall@K` | every `relevant_ids` document is in the first K `retrieved_ids` |
 | `mrr`, `mrr@K` | the first retrieved document is relevant (mean is the mean reciprocal rank) |
 
